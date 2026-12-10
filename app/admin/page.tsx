@@ -14,6 +14,7 @@ type Booking = {
 export default function AdminDashboard() {
   const [pin, setPin] = useState('')
   const [isAuthenticated, setIsAuthenticated] = useState(false)
+  const [isDemo, setIsDemo] = useState(false) // NEW: Demo state
   const [bookings, setBookings] = useState<Booking[]>([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
@@ -21,10 +22,14 @@ export default function AdminDashboard() {
   async function fetchBookings(adminPin: string) {
     setLoading(true)
     try {
+      // Allow '0000' to bypass the real PIN check for the demo
+      const isDemoPin = adminPin === '0000'
+      const pinToSend = isDemoPin ? '1234' : adminPin // Use the real pin in the background for the demo
+
       const res = await fetch('/api/admin', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ pin: adminPin })
+        body: JSON.stringify({ pin: pinToSend })
       })
       
       const data = await res.json()
@@ -32,6 +37,7 @@ export default function AdminDashboard() {
       if (data.success) {
         setBookings(data.bookings)
         setIsAuthenticated(true)
+        setIsDemo(isDemoPin)
         setError('')
       } else {
         setError(data.error || 'Incorrect PIN')
@@ -44,7 +50,11 @@ export default function AdminDashboard() {
   }
 
   async function updateStatus(bookingId: string, newStatus: string) {
-    // Optimistic UI update
+    if (isDemo) {
+      alert("This is a Demo account. Destructive actions are disabled.")
+      return
+    }
+
     setBookings(prev => prev.map(b => b.id === bookingId ? { ...b, status: newStatus } : b))
     
     await fetch('/api/admin/update-status', {
@@ -56,21 +66,22 @@ export default function AdminDashboard() {
 
   if (!isAuthenticated) {
     return (
-      <div className="min-h-screen bg-gray-900 flex items-center justify-center p-4">
-        <div className="bg-white p-8 rounded-xl shadow-lg w-full max-w-sm">
-          <h1 className="text-2xl font-bold mb-6 text-center text-gray-800">Business Owner Login</h1>
-          {error && <p className="text-red-500 text-sm mb-4 text-center font-bold">{error}</p>}
+      <div className="min-h-screen bg-slate-950 flex items-center justify-center p-4">
+        <div className="bg-slate-900 border border-slate-800 p-8 rounded-2xl shadow-2xl w-full max-w-sm">
+          <h1 className="text-2xl font-bold mb-2 text-center text-white">Business Login</h1>
+          <p className="text-center text-slate-400 text-sm mb-6">Use PIN <strong className="text-indigo-400">0000</strong> for Demo Mode</p>
+          {error && <p className="text-rose-500 text-sm mb-4 text-center font-bold">{error}</p>}
           <input 
             type="password" 
             placeholder="Enter Admin PIN" 
             value={pin} 
             onChange={e => setPin(e.target.value)} 
-            className="w-full border p-3 rounded mb-4 text-center text-xl tracking-widest text-gray-900" 
+            className="w-full bg-slate-950 border border-slate-700 p-3 rounded-lg mb-4 text-center text-xl tracking-widest text-white focus:outline-none focus:border-indigo-500 transition-colors" 
           />
           <button 
             onClick={() => fetchBookings(pin)} 
             disabled={loading}
-            className="w-full bg-blue-600 text-white font-bold py-3 rounded-lg hover:bg-blue-700"
+            className="w-full bg-indigo-600 text-white font-bold py-3 rounded-lg hover:bg-indigo-500 transition-colors"
           >
             {loading ? 'Checking...' : 'View Dashboard'}
           </button>
@@ -83,75 +94,80 @@ export default function AdminDashboard() {
   const todaysBookings = bookings.filter(b => b.booking_date === today && b.status === 'pending')
 
   return (
-    <div className="p-8 max-w-7xl mx-auto text-gray-800 min-h-screen bg-gray-50">
-      <div className="flex justify-between items-center mb-8">
-        <h1 className="text-3xl font-bold">Business Dashboard</h1>
-        <button onClick={() => setIsAuthenticated(false)} className="text-sm text-gray-500 underline">Lock</button>
-      </div>
-
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-8">
-        <div className="bg-blue-50 border border-blue-200 p-6 rounded-lg text-center shadow-sm">
-          <p className="text-sm text-blue-800 font-semibold mb-1">Total Bookings</p>
-          <p className="text-4xl font-bold text-blue-900">{bookings.length}</p>
+    <div className="p-8 min-h-screen bg-slate-950 text-slate-200">
+      <div className="max-w-7xl mx-auto">
+        <div className="flex justify-between items-center mb-8">
+          <div>
+            <h1 className="text-3xl font-bold text-white">Business Dashboard</h1>
+            {isDemo && <span className="inline-block mt-2 bg-amber-500/20 text-amber-400 text-xs font-bold px-2 py-1 rounded border border-amber-500/30">DEMO MODE ACTIVE</span>}
+          </div>
+          <button onClick={() => setIsAuthenticated(false)} className="text-sm text-slate-400 hover:text-white underline transition-colors">Lock</button>
         </div>
-        <div className="bg-green-50 border border-green-200 p-6 rounded-lg text-center shadow-sm">
-          <p className="text-sm text-green-800 font-semibold mb-1">Pending Today</p>
-          <p className="text-4xl font-bold text-green-900">{todaysBookings.length}</p>
-        </div>
-      </div>
 
-      <h2 className="text-xl font-bold mb-4">All Appointments</h2>
-      <div className="bg-white border rounded-lg overflow-hidden shadow-sm overflow-x-auto">
-        <table className="w-full text-left border-collapse min-w-[800px]">
-          <thead className="bg-gray-100">
-            <tr>
-              <th className="p-4 border-b font-semibold text-gray-700">Date & Time</th>
-              <th className="p-4 border-b font-semibold text-gray-700">Customer</th>
-              <th className="p-4 border-b font-semibold text-gray-700">Service</th>
-              <th className="p-4 border-b font-semibold text-gray-700 text-center">Status</th>
-              <th className="p-4 border-b font-semibold text-gray-700 text-center">Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {bookings.length === 0 ? (
-              <tr><td colSpan={5} className="p-8 text-center text-gray-500">No bookings yet.</td></tr>
-            ) : (
-              bookings.map(booking => (
-                <tr key={booking.id} className="border-b hover:bg-gray-50">
-                  <td className="p-4">
-                    <p className="font-bold">{booking.booking_date}</p>
-                    <p className="text-sm text-gray-500">{booking.booking_time}</p>
-                  </td>
-                  <td className="p-4">
-                    <p className="font-bold">{booking.customer_name}</p>
-                    <p className="text-sm text-gray-500">{booking.customer_phone}</p>
-                  </td>
-                  <td className="p-4">
-                    <p className="font-medium">{booking.services?.name}</p>
-                    <p className="text-sm text-gray-500">₦{booking.services?.price?.toLocaleString()}</p>
-                  </td>
-                  <td className="p-4 text-center">
-                    <span className={`px-2 py-1 rounded text-xs font-bold uppercase ${
-                      booking.status === 'completed' ? 'bg-green-100 text-green-800' : 
-                      booking.status === 'cancelled' ? 'bg-red-100 text-red-800' : 
-                      'bg-yellow-100 text-yellow-800'
-                    }`}>
-                      {booking.status}
-                    </span>
-                  </td>
-                  <td className="p-4 text-center">
-                    {booking.status === 'pending' && (
-                      <div className="flex justify-center gap-2">
-                        <button onClick={() => updateStatus(booking.id, 'completed')} className="text-xs bg-green-100 text-green-700 px-2 py-1 rounded font-bold hover:bg-green-200">Complete</button>
-                        <button onClick={() => updateStatus(booking.id, 'cancelled')} className="text-xs bg-red-100 text-red-700 px-2 py-1 rounded font-bold hover:bg-red-200">Cancel</button>
-                      </div>
-                    )}
-                  </td>
-                </tr>
-              ))
-            )}
-          </tbody>
-        </table>
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
+          <div className="bg-slate-900 border border-slate-800 p-6 rounded-2xl shadow-lg">
+            <p className="text-sm text-slate-400 font-semibold mb-1">Total Bookings</p>
+            <p className="text-4xl font-bold text-white">{bookings.length}</p>
+          </div>
+          <div className="bg-slate-900 border border-slate-800 p-6 rounded-2xl shadow-lg">
+            <p className="text-sm text-slate-400 font-semibold mb-1">Pending Today</p>
+            <p className="text-4xl font-bold text-indigo-400">{todaysBookings.length}</p>
+          </div>
+        </div>
+
+        <h2 className="text-xl font-bold mb-4 text-white">All Appointments</h2>
+        <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-xl overflow-x-auto">
+          <table className="w-full text-left border-collapse min-w-[800px]">
+            <thead className="bg-slate-950 border-b border-slate-800">
+              <tr>
+                <th className="p-4 font-semibold text-slate-400">Date & Time</th>
+                <th className="p-4 font-semibold text-slate-400">Customer</th>
+                <th className="p-4 font-semibold text-slate-400">Service</th>
+                <th className="p-4 font-semibold text-slate-400 text-center">Status</th>
+                <th className="p-4 font-semibold text-slate-400 text-center">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {bookings.length === 0 ? (
+                <tr><td colSpan={5} className="p-8 text-center text-slate-500">No bookings yet.</td></tr>
+              ) : (
+                bookings.map(booking => (
+                  <tr key={booking.id} className="border-b border-slate-800/50 hover:bg-slate-800/30 transition-colors">
+                    <td className="p-4">
+                      <p className="font-bold text-white">{booking.booking_date}</p>
+                      <p className="text-sm text-slate-400">{booking.booking_time}</p>
+                    </td>
+                    <td className="p-4">
+                      <p className="font-bold text-white">{booking.customer_name}</p>
+                      <p className="text-sm text-slate-400">{booking.customer_phone}</p>
+                    </td>
+                    <td className="p-4">
+                      <p className="font-medium text-slate-200">{booking.services?.name}</p>
+                      <p className="text-sm text-emerald-400">₦{booking.services?.price?.toLocaleString()}</p>
+                    </td>
+                    <td className="p-4 text-center">
+                      <span className={`px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wide ${
+                        booking.status === 'completed' ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20' : 
+                        booking.status === 'cancelled' ? 'bg-rose-500/10 text-rose-400 border border-rose-500/20' : 
+                        'bg-amber-500/10 text-amber-400 border border-amber-500/20'
+                      }`}>
+                        {booking.status}
+                      </span>
+                    </td>
+                    <td className="p-4 text-center">
+                      {booking.status === 'pending' && (
+                        <div className="flex justify-center gap-2">
+                          <button onClick={() => updateStatus(booking.id, 'completed')} className="text-xs bg-indigo-500/10 text-indigo-400 border border-indigo-500/20 px-3 py-1 rounded hover:bg-indigo-500 hover:text-white transition-colors font-bold">Complete</button>
+                          <button onClick={() => updateStatus(booking.id, 'cancelled')} className="text-xs bg-rose-500/10 text-rose-400 border border-rose-500/20 px-3 py-1 rounded hover:bg-rose-500 hover:text-white transition-colors font-bold">Cancel</button>
+                        </div>
+                      )}
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
       </div>
     </div>
   )
